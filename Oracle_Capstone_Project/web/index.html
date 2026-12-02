@@ -211,8 +211,12 @@
                                     <h3 id="results-heading">Close Readiness Results</h3>
                                     <span class="results-meta" id="results-meta-label"></span>
                                 </div>
-                                <div id="results-overall-badge" class="results-overall-badge"></div>
-                            </div>
+                                <div style="display:flex; gap:8px; align-items:center;">
+                                    <button type="button" id="btn-exception-report" class="btn-secondary-sm" style="display:none;">
+                                        📋 View Exception Report
+                                    </button>
+                                    <div id="results-overall-badge" class="results-overall-badge"></div>
+                                </div>                            </div>
 
                             <!-- Per-ledger subledger chart tables -->
                             <div id="results-ledgers-container"></div>
