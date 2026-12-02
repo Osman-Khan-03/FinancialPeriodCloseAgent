@@ -35,6 +35,13 @@ document.addEventListener("DOMContentLoaded", () => {
         crfLedger: document.getElementById("crf-ledger"),
         crfPeriod: document.getElementById("crf-period"),
         crfAction: document.getElementById("crf-action"),
+        crfSubledgers: document.getElementById("crf-subledgers"),
+        crfSubledgersToggle: document.getElementById("crf-subledgers-toggle"),
+        crfSubledgersSummary: document.getElementById("crf-subledgers-summary"),
+        crfSubledgersMenu: document.getElementById("crf-subledgers-menu"),
+        crfSubledgersAll: document.getElementById("crf-subledgers-all"),
+        crfSubledgersHint: document.getElementById("crf-subledgers-hint"),
+        crfSubledgerCbs: document.querySelectorAll(".crf-subledger-cb"),
         btnSubmitCloseRequest: document.getElementById("btn-submit-close-request"),
         btnClearResults: document.getElementById("btn-clear-results"),
         crfProcessingHint: document.getElementById("crf-processing-hint"),
@@ -138,6 +145,24 @@ document.addEventListener("DOMContentLoaded", () => {
             fetchSystemStatus();
             refreshReadinessAssessment();
         });
+
+        // Subledger multi-select dropdown
+        elements.crfSubledgersToggle.addEventListener("click", () => {
+            toggleSubledgerMenu(elements.crfSubledgersMenu.style.display === "none");
+        });
+        document.addEventListener("click", (e) => {
+            if (!elements.crfSubledgers.contains(e.target)) toggleSubledgerMenu(false);
+        });
+        document.addEventListener("keydown", (e) => {
+            if (e.key === "Escape") toggleSubledgerMenu(false);
+        });
+        elements.crfSubledgersAll.addEventListener("change", () => {
+            elements.crfSubledgerCbs.forEach((cb) => { cb.checked = elements.crfSubledgersAll.checked; });
+            updateSubledgerSummary();
+        });
+        elements.crfSubledgerCbs.forEach((cb) => cb.addEventListener("change", updateSubledgerSummary));
+        elements.crfAction.addEventListener("change", updateSubledgerAvailability);
+        updateSubledgerAvailability();
 
         // Close Request Form
         elements.closeRequestForm.addEventListener("submit", (e) => {
@@ -289,17 +314,60 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     // =========================================================================
+    // SUBLEDGER MULTI-SELECT
+    // =========================================================================
+
+    function toggleSubledgerMenu(open) {
+        elements.crfSubledgersMenu.style.display = open ? "block" : "none";
+        elements.crfSubledgersToggle.setAttribute("aria-expanded", String(open));
+    }
+
+    function getSelectedSubledgers() {
+        return Array.from(elements.crfSubledgerCbs).filter((cb) => cb.checked).map((cb) => cb.value);
+    }
+
+    function updateSubledgerSummary() {
+        const selected = Array.from(elements.crfSubledgerCbs).filter((cb) => cb.checked);
+        const total = elements.crfSubledgerCbs.length;
+        elements.crfSubledgersAll.checked = selected.length === total;
+        elements.crfSubledgersAll.indeterminate = selected.length > 0 && selected.length < total;
+
+        let text;
+        if (selected.length === total) text = "All Subledgers";
+        else if (selected.length === 0) text = "None selected";
+        else if (selected.length <= 2) text = selected.map((cb) => cb.nextElementSibling.textContent.trim()).join(", ");
+        else text = `${selected.length} of ${total} selected`;
+        elements.crfSubledgersSummary.textContent = text;
+    }
+
+    // A close always validates every subledger, so the selection only applies to checks.
+    function updateSubledgerAvailability() {
+        const isClose = elements.crfAction.value === "close";
+        elements.crfSubledgersHint.style.display = isClose ? "block" : "none";
+    }
+
+    // =========================================================================
     // CLOSE REQUEST FORM — SUBMISSION & RESULTS RENDERING
     // =========================================================================
 
     async function submitCloseRequest() {
         if (state.isProcessing) return;
-        state.isProcessing = true;
 
         const ledgerVal = elements.crfLedger.value;
         const period    = elements.crfPeriod.value;
         const action    = elements.crfAction.value;
         const ledgerId  = ledgerVal === "all" ? null : ledgerVal;
+        const selectedModules = getSelectedSubledgers();
+        const modules   = action === "close" || selectedModules.length === elements.crfSubledgerCbs.length
+            ? undefined
+            : selectedModules;
+
+        if (selectedModules.length === 0 && action !== "close") {
+            toggleSubledgerMenu(true);
+            elements.crfSubledgersSummary.textContent = "Select at least one subledger";
+            return;
+        }
+        state.isProcessing = true;
 
         // Keep global period in sync
         state.period = period;
@@ -336,13 +404,18 @@ document.addEventListener("DOMContentLoaded", () => {
                 const res = await fetch("/api/assessment", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ period, ledger_id: ledgerId }),
+                    body: JSON.stringify({ period, ledger_id: ledgerId, modules }),
                 });
                 data = await res.json();
                 if (data.status === "SUCCESS") {
                     renderCloseResults(data.data, period, action, data.data.overall_ready ? "READY" : "BLOCKED");
-                    updateDashboard(data.data);
-                    updateBlockersHub(data.data);
+                    // Dashboard/hub always reflect a full assessment, not a partial subledger check
+                    if (!modules) {
+                        updateDashboard(data.data);
+                        updateBlockersHub(data.data);
+                    }
+                } else if (data.error) {
+                    throw new Error(data.error);
                 }
             }
         } catch (err) {
@@ -389,6 +462,9 @@ document.addEventListener("DOMContentLoaded", () => {
             { key: "inventory", label: "Inventory" },
         ];
 
+        // Only show subledgers selected in the dropdown, regardless of how the data was fetched
+        const selectedKeys = getSelectedSubledgers();
+
         Object.entries(report).forEach(([ledgerName, ldata]) => {
             const checks = ldata.module_checks || {};
             const ledgerReady = ldata.readiness_status === "READY";
@@ -397,7 +473,7 @@ document.addEventListener("DOMContentLoaded", () => {
             ledgerBlock.className = "results-ledger-block";
 
             // Build rows for each subledger module
-            const rows = MODULES.map((mod) => {
+            const rows = MODULES.filter((mod) => selectedKeys.includes(mod.key) && (checks[mod.key] || {}).status !== "SKIPPED").map((mod) => {
                 const check = checks[mod.key] || { status: "PASS", blockers: [] };
                 const canClose = check.status === "PASS";
 
@@ -680,13 +756,16 @@ document.addEventListener("DOMContentLoaded", () => {
             const arStat = checks.ar?.status || "PASS";
             const invStat = checks.inventory?.status || "PASS";
 
+            const badge = (s) => s === "SKIPPED" ? `<span class="badge-neutral">SKIPPED</span>`
+                : `<span class="${s === 'PASS' ? 'badge-pass' : 'badge-fail'}">${s}</span>`;
+
             tr.innerHTML = `
                 <td><strong>${ledgerName}</strong> <small style="color:#888;">(${data.ledger_id})</small></td>
-                <td><span class="${costStat === 'PASS' ? 'badge-pass' : 'badge-fail'}">${costStat}</span></td>
-                <td><span class="${slaStat === 'PASS' ? 'badge-pass' : 'badge-fail'}">${slaStat}</span></td>
-                <td><span class="${apStat === 'PASS' ? 'badge-pass' : 'badge-fail'}">${apStat}</span></td>
-                <td><span class="${arStat === 'PASS' ? 'badge-pass' : 'badge-fail'}">${arStat}</span></td>
-                <td><span class="${invStat === 'PASS' ? 'badge-pass' : 'badge-fail'}">${invStat}</span></td>
+                <td>${badge(costStat)}</td>
+                <td>${badge(slaStat)}</td>
+                <td>${badge(apStat)}</td>
+                <td>${badge(arStat)}</td>
+                <td>${badge(invStat)}</td>
                 <td><span class="${data.readiness_status === 'READY' ? 'badge-success' : 'badge-fail'}">${data.readiness_status}</span></td>
             `;
             elements.moduleMatrixTbody.appendChild(tr);

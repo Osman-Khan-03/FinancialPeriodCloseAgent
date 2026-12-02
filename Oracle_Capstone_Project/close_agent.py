@@ -3,6 +3,8 @@ import re
 
 logger = logging.getLogger("FinancialCloseAgent")
 
+ALL_MODULES = ("costing", "sla", "ap", "ar", "inventory")
+
 class FinancialCloseAgent:
     """
     Financial Period Close Agent for Oracle Fusion SCM/Financials.
@@ -42,7 +44,7 @@ class FinancialCloseAgent:
             }
         return {"status": "SUCCESS", "period": period_name, "ledgers": summary}
 
-    def assess_readiness(self, period_name: str, target_ledger_id: str = None) -> dict:
+    def assess_readiness(self, period_name: str, target_ledger_id: str = None, modules=None) -> dict:
         """
         Performs a deep, multi-module readiness assessment for all or a specific ledger.
         Checks:
@@ -51,9 +53,13 @@ class FinancialCloseAgent:
           3. Payables (AP unaccounted invoices & un-transferred journals)
           4. Receivables (AR unaccounted transactions & un-transferred journals)
           5. Inventory Transfers (un-transferred receipts & un-costed items)
+        `modules` optionally restricts the check to a subset of
+        ("costing", "sla", "ap", "ar", "inventory"); unselected modules are
+        reported as SKIPPED and do not affect readiness. None means all.
         Read-only. No period status changes are executed.
         """
-        logger.info(f"Running comprehensive readiness assessment for period: {period_name}")
+        selected = set(ALL_MODULES) if modules is None else {m for m in modules if m in ALL_MODULES}
+        logger.info(f"Running comprehensive readiness assessment for period: {period_name}, modules: {sorted(selected)}")
         try:
             ledgers = self.client.get_ledgers()
         except Exception as e:
@@ -82,10 +88,13 @@ class FinancialCloseAgent:
                 "ar": {"status": "PASS", "blockers": []},
                 "inventory": {"status": "PASS", "blockers": []}
             }
+            for key in ALL_MODULES:
+                if key not in selected:
+                    module_checks[key]["status"] = "SKIPPED"
 
             # 1. Costing & PO Receipt Check
             try:
-                costing_txns = self.client.get_costing_transactions(lid, period_name)
+                costing_txns = self.client.get_costing_transactions(lid, period_name) if ({"costing", "sla"} & selected) else []
                 for txn in costing_txns:
                     cost_stat = txn.get("costing_status")
                     acct_stat = txn.get("accounting_status")
@@ -109,6 +118,9 @@ class FinancialCloseAgent:
                             f"Define cost profile for {item} via Cost Management > Manage Item Costs, "
                             f"then re-run the cost processor for Receipt {rcpt}."
                         )
+
+                    if category not in selected:
+                        continue
 
                     b_entry = {
                         "module": "Cost Management" if category == "costing" else "Subledger Accounting",
@@ -135,7 +147,7 @@ class FinancialCloseAgent:
 
             # 2. AP Transactions Check
             try:
-                if hasattr(self.client, "get_ap_transactions"):
+                if "ap" in selected and hasattr(self.client, "get_ap_transactions"):
                     ap_txns = self.client.get_ap_transactions(lid, period_name)
                     for ap in ap_txns:
                         b_entry = {
@@ -157,7 +169,7 @@ class FinancialCloseAgent:
 
             # 3. AR Transactions Check
             try:
-                if hasattr(self.client, "get_ar_transactions"):
+                if "ar" in selected and hasattr(self.client, "get_ar_transactions"):
                     ar_txns = self.client.get_ar_transactions(lid, period_name)
                     for ar in ar_txns:
                         b_entry = {
@@ -179,7 +191,7 @@ class FinancialCloseAgent:
 
             # 4. Inventory Transactions Check
             try:
-                if hasattr(self.client, "get_inventory_transactions"):
+                if "inventory" in selected and hasattr(self.client, "get_inventory_transactions"):
                     inv_txns = self.client.get_inventory_transactions(lid, period_name)
                     for inv in inv_txns:
                         b_entry = {

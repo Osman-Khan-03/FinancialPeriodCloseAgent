@@ -8,7 +8,7 @@ import io
 import unittest
 import contextlib
 from oracle_fusion_client import MockOracleFusionClient, RealOracleFusionClient
-from close_agent import FinancialCloseAgent
+from close_agent import FinancialCloseAgent, ALL_MODULES
 
 logging.basicConfig(
     level=logging.INFO,
@@ -271,9 +271,16 @@ class PeriodCloseRequestHandler(http.server.BaseHTTPRequestHandler):
         elif path == "/api/assessment":
             period = body.get("period", "Dec-24")
             ledger_id = body.get("ledger_id")
+            modules = body.get("modules")
+            if modules is not None:
+                if not isinstance(modules, list) or not all(isinstance(m, str) for m in modules):
+                    return self._send_json(400, {"error": "modules must be a list of strings."})
+                modules = [m for m in modules if m in ALL_MODULES]
+                if not modules:
+                    return self._send_json(400, {"error": "Select at least one valid subledger."})
             client = get_active_client()
             agent = FinancialCloseAgent(client)
-            readiness = agent.assess_readiness(period, target_ledger_id=ledger_id)
+            readiness = agent.assess_readiness(period, target_ledger_id=ledger_id, modules=modules)
             formatted = agent._format_readiness_response(readiness, period)
             return self._send_json(200, {
                 "status": "SUCCESS",

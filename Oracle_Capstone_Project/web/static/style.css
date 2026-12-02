@@ -1622,6 +1622,60 @@ body {
     gap: 5px;
 }
 
+.crf-field-wide {
+    grid-column: 1 / -1;
+}
+
+.multi-select {
+    position: relative;
+}
+
+.multi-select-toggle {
+    text-align: left;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23525252' stroke-width='1.5' fill='none'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    padding-right: 28px;
+    cursor: pointer;
+}
+
+.multi-select-toggle:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.multi-select-menu {
+    position: absolute;
+    top: calc(100% + 2px);
+    left: 0;
+    right: 0;
+    z-index: 50;
+    background: #ffffff;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    padding: 4px 0;
+}
+
+.multi-select-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 12px;
+    font-size: 13px;
+    color: var(--text-primary);
+    cursor: pointer;
+}
+
+.multi-select-option:hover {
+    background: var(--bg-app);
+}
+
+.multi-select-all {
+    font-weight: 600;
+    border-bottom: 1px solid var(--border-color);
+}
+
 .crf-label {
     font-size: 11px;
     font-weight: 600;

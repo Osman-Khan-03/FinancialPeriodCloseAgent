@@ -186,6 +186,44 @@
                                             <option value="status">Status Inquiry</option>
                                         </select>
                                     </div>
+                                    <div class="crf-field crf-field-wide">
+                                        <label class="crf-label" id="crf-subledgers-label">Subledgers to Check</label>
+                                        <div class="multi-select" id="crf-subledgers">
+                                            <button type="button" class="crf-input multi-select-toggle" id="crf-subledgers-toggle"
+                                                aria-haspopup="true" aria-expanded="false" aria-labelledby="crf-subledgers-label">
+                                                <span id="crf-subledgers-summary">All Subledgers</span>
+                                            </button>
+                                            <div class="multi-select-menu" id="crf-subledgers-menu" style="display:none;" role="group" aria-labelledby="crf-subledgers-label">
+                                                <label class="multi-select-option multi-select-all">
+                                                    <input type="checkbox" id="crf-subledgers-all" checked />
+                                                    <span>Select All</span>
+                                                </label>
+                                                <label class="multi-select-option">
+                                                    <input type="checkbox" class="crf-subledger-cb" value="costing" checked />
+                                                    <span>Cost Management</span>
+                                                </label>
+                                                <label class="multi-select-option">
+                                                    <input type="checkbox" class="crf-subledger-cb" value="sla" checked />
+                                                    <span>Subledger Accounting (SLA)</span>
+                                                </label>
+                                                <label class="multi-select-option">
+                                                    <input type="checkbox" class="crf-subledger-cb" value="ap" checked />
+                                                    <span>Payables (AP)</span>
+                                                </label>
+                                                <label class="multi-select-option">
+                                                    <input type="checkbox" class="crf-subledger-cb" value="ar" checked />
+                                                    <span>Receivables (AR)</span>
+                                                </label>
+                                                <label class="multi-select-option">
+                                                    <input type="checkbox" class="crf-subledger-cb" value="inventory" checked />
+                                                    <span>Inventory</span>
+                                                </label>
+                                            </div>
+                                        </div>
+                                        <small class="crf-hint" id="crf-subledgers-hint" style="display:none;">
+                                            Note: a Close Request always validates all subledgers. Choose "Readiness Check" to check only the selected ones.
+                                        </small>
+                                    </div>
                                 </div>
                                 <div class="crf-submit-row">
                                     <button type="submit" id="btn-submit-close-request" class="btn-primary">
