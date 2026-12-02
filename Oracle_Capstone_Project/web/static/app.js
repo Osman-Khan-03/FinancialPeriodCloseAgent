@@ -14,6 +14,7 @@ document.addEventListener("DOMContentLoaded", () => {
         blockers: [],
         templates: [],
         isProcessing: false,
+        lastReadiness: null,
     };
 
     // DOM Elements
@@ -43,6 +44,7 @@ document.addEventListener("DOMContentLoaded", () => {
         resultsMetaLabel: document.getElementById("results-meta-label"),
         resultsOverallBadge: document.getElementById("results-overall-badge"),
         resultsLedgersContainer: document.getElementById("results-ledgers-container"),
+        btnExceptionReport: document.getElementById("btn-exception-report"),
         promptTemplatesList: document.getElementById("prompt-templates-list"),
 
         // Dashboard Tab
@@ -147,6 +149,9 @@ document.addEventListener("DOMContentLoaded", () => {
             elements.closeResultsPanel.style.display = "none";
             elements.closeIdleState.style.display = "flex";
         });
+
+        // Exception Report button
+        elements.btnExceptionReport.addEventListener("click", showExceptionReport);
 
         // Dashboard Actions
         elements.btnRunAssessment.addEventListener("click", () => {
@@ -445,8 +450,61 @@ document.addEventListener("DOMContentLoaded", () => {
             elements.resultsLedgersContainer.appendChild(ledgerBlock);
         });
 
+        // Save results and show the Exception Report button only when there are blockers
+        state.lastReadiness = readiness;
+        elements.btnExceptionReport.style.display = totalBlockers > 0 ? "inline-flex" : "none";
+
         elements.closeIdleState.style.display = "none";
         elements.closeResultsPanel.style.display = "block";
+    }
+
+    // =========================================================================
+    // EXCEPTION REPORT
+    // =========================================================================
+
+    // Where to go in Oracle Fusion for each module (team should verify these paths)
+    const ORACLE_NAV = {
+        costing:   "Navigator → Cost Accounting → Cost Accounting Processes → run 'Transfer Transactions from Receiving to Costing', then 'Create Cost Accounting Distributions'",
+        sla:       "Navigator → Tools → Scheduled Processes → run 'Create Accounting' for the source subledger, then review Subledger Journal Entries",
+        ap:        "Navigator → Payables → Invoices → Tasks → run 'Create Accounting' (Transfer to General Ledger = Yes)",
+        ar:        "Navigator → Receivables → Accounts Receivable → Tasks → run 'Create Receivables Accounting' (Transfer to General Ledger = Yes)",
+        inventory: "Navigator → Inventory Management → Tasks → run 'Transfer Transactions from Inventory to Costing'",
+    };
+
+    function showExceptionReport() {
+        const readiness = state.lastReadiness;
+        if (!readiness) return;
+
+        const report = readiness.ledgers_report || {};
+        let html = "";
+        let count = 0;
+
+        Object.entries(report).forEach(([ledgerName, ldata]) => {
+            const blockers = ldata.detailed_blockers || [];
+            if (blockers.length === 0) return;
+
+            html += `<h4 style="margin:14px 0 6px;">${escapeHtml(ledgerName)} (ID: ${escapeHtml(String(ldata.ledger_id))})</h4>`;
+
+            blockers.forEach((b) => {
+                count++;
+                const ref = b.transaction_id || b.receipt_number || b.po_number || "N/A";
+                html += `
+                    <div class="resolution-step-box" style="margin-bottom:10px;">
+                        <p><strong>#${count} — ${escapeHtml(b.module || "Module")}</strong> &nbsp;<code>${escapeHtml(ref)}</code></p>
+                        <p><strong>Issue:</strong> <span style="color:#c53030;">${escapeHtml(b.error_message || "Blocker found")}</span></p>
+                        <p><strong>How to fix:</strong> ${escapeHtml(b.next_step || "Resolve transaction in Oracle Fusion.")}</p>
+                        <p><strong>Where to go:</strong> ${escapeHtml(ORACLE_NAV[b.category] || "Oracle Fusion → the module listed above")}</p>
+                    </div>`;
+            });
+        });
+
+        if (count === 0) {
+            html = `<p>✅ No exceptions found. The selected ledger(s) are ready to close.</p>`;
+        }
+
+        elements.modalTitle.textContent = `Exception Report — ${state.period} (${count} exception${count === 1 ? "" : "s"})`;
+        elements.modalBodyContent.innerHTML = html;
+        elements.resolutionModal.style.display = "flex";
     }
 
     // =========================================================================
